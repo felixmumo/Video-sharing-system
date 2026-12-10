@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watch together</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700&family=Red+Hat+Text:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6fb,#070f26);--panel:light-dark(#fff,#0f1b3d);--ink:light-dark(#0b1f4b,#eef2ff);--mute:light-dark(#55628a,#9aa7cc);--band:#0b1f4b;--accent:#e0115f;--line:light-dark(#dde3f0,#1e2c55)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif}
+header{background:var(--band);color:#fff;padding:20px max(5vw,16px)}
+header h1{font:700 clamp(26px,4vw,40px)/1.05 "Red Hat Display",sans-serif;margin:0}
+header p{margin:6px 0 0;color:#c9d3f0}
+main{max-width:1100px;margin:0 auto;padding:24px max(4vw,16px) 48px}
+.player{position:relative;aspect-ratio:16/9;background:#000;border-radius:14px;overflow:hidden;box-shadow:0 10px 40px rgba(11,31,75,.25)}
+.player iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.empty{position:absolute;inset:0;display:grid;place-items:center;color:#9aa7cc;text-align:center;padding:20px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+input{flex:1 1 320px;font:inherit;font-size:16px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);min-height:48px}
+button{font:500 16px "Red Hat Text",sans-serif;min-height:48px;padding:0 20px;border-radius:10px;border:0;cursor:pointer;background:var(--accent);color:#fff}
+button.ghost{background:var(--panel);color:var(--ink);border:1px solid var(--line)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.share{margin-top:16px;padding:14px 16px;background:var(--panel);border:1px solid var(--line);border-radius:12px;display:none;gap:10px;align-items:center;flex-wrap:wrap}
+.share code{flex:1 1 240px;overflow-wrap:anywhere;color:var(--mute)}
+.msg{min-height:1.5em;margin-top:8px;color:var(--accent)}
+.title{margin:16px 0 0;font:700 22px "Red Hat Display",sans-serif}
+footer{color:var(--mute);font-size:14px;margin-top:28px}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="siteTitle">Watch together</h1>
+  <p>Open the link and press play. No account or subscription needed.</p>
+</header>
+<main>
+  <div class="player" id="player"><div class="empty">Paste a YouTube video or live stream link below to start.</div></div>
+  <p class="title" id="vidTitle" hidden></p>
+
+  <div class="bar"><button type="button" id="addBtn">+ Add YouTube link</button></div>
+  <form class="bar" id="form" hidden>
+    <input id="url" type="url" placeholder="https://www.youtube.com/watch?v=… or youtube.com/live/…" aria-label="YouTube link" required>
+    <button type="submit">Load video</button>
+  </form>
+  <div class="msg" id="msg" role="status"></div>
+
+  <div class="share" id="share">
+    <strong>Share this link:</strong>
+    <code id="shareLink"></code>
+    <button class="ghost" id="copy" type="button">Copy link</button>
+  </div>
+
+  <footer>Works with public and unlisted YouTube videos and live streams whose owners allow embedding.</footer>
+</main>
+
+<script>
+{
+  const $ = id => document.getElementById(id);
+
+  // Pull the 11-character video ID out of any common YouTube link format
+  function getId(text){
+    text = (text||'').trim();
+    if (/^[\w-]{11}$/.test(text)) return text;
+    try{
+      const u = new URL(text);
+      const host = u.hostname.replace(/^www\.|^m\./,'');
+      if (host === 'youtu.be') return u.pathname.slice(1,12);
+      if (host.endsWith('youtube.com') || host === 'youtube-nocookie.com'){
+        if (u.searchParams.get('v')) return u.searchParams.get('v');
+        const m = u.pathname.match(/\/(live|embed|shorts|v)\/([\w-]{11})/);
+        if (m) return m[2];
+      }
+    }catch(e){}
+    return null;
+  }
+
+  function load(id){
+    const p = $('player');
+    p.innerHTML = '';
+    const f = document.createElement('iframe');
+    f.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id) + '?rel=0&playsinline=1';
+    f.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+    f.allowFullscreen = true;
+    f.title = 'YouTube video player';
+    p.appendChild(f);
+
+    const link = location.origin + location.pathname + '?v=' + encodeURIComponent(id);
+    $('shareLink').textContent = link;
+    $('share').style.display = 'flex';
+    history.replaceState(null,'','?v=' + encodeURIComponent(id));
+  }
+
+  $('addBtn').addEventListener('click', () => {
+    $('form').hidden = false;
+    $('addBtn').parentElement.hidden = true;
+    $('url').focus();
+  });
+
+  $('form').addEventListener('submit', e => {
+    e.preventDefault();
+    const id = getId($('url').value);
+    if (!id){ $('msg').textContent = "That doesn't look like a YouTube link. Try copying it again from the address bar or Share button."; return; }
+    $('msg').textContent = '';
+    load(id);
+    $('form').hidden = true;
+    $('addBtn').parentElement.hidden = false;
+    $('addBtn').textContent = '+ Change video';
+  });
+
+  $('copy').addEventListener('click', async () => {
+    const text = $('shareLink').textContent;
+    try{ await navigator.clipboard.writeText(text); $('copy').textContent = 'Copied!'; }
+    catch(e){ $('copy').textContent = 'Select and copy above'; }
+    setTimeout(()=>{ $('copy').textContent = 'Copy link'; }, 2000);
+  });
+
+  // If someone opens a shared link (?v=VIDEO_ID), play it straight away
+  const start = new URLSearchParams(location.search).get('v');
+  if (start && /^[\w-]{11}$/.test(start)){ $('url').value = 'https://youtu.be/' + start; load(start); }
+}
+</script>
+</body>
+</html>
